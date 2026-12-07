@@ -106,6 +106,8 @@ async function scenario(run, { mode = "granted", width = 1440, theme = "light" }
     };
   }, { mode, theme, site });
   const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.setDefaultNavigationTimeout(20000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error" && /hydration|hydrating|418|didn't match|does not match/i.test(message.text())) errors.push(message.text());
@@ -169,9 +171,11 @@ try {
     assert.equal(requests.length, 2);
 
     const privateDoc = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).pathname === "/connexion");
-    await page.locator('a[href="/connexion"]:visible').first().click();
-    await privateDoc;
-    await page.waitForLoadState();
+    await Promise.all([
+      privateDoc,
+      page.waitForURL(origin + "/connexion", { waitUntil: "load" }),
+      page.locator('a[href="/connexion"]:visible').first().click(),
+    ]);
     assert.equal(await page.evaluate(() => window.__adStarted), undefined);
     assert.equal(await page.locator(script).count(), 0);
     assert.equal(await page.locator(manual).count(), 0);
@@ -204,9 +208,11 @@ try {
     await page.goto(origin + article);
     await page.locator(ad).waitFor();
     const destination = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).pathname === "/salons");
-    await page.locator('main a[href="/salons"]:visible').first().tap();
-    await destination;
-    await page.waitForLoadState();
+    await Promise.all([
+      destination,
+      page.waitForURL(origin + "/salons", { waitUntil: "load" }),
+      page.locator('main a[href="/salons"]:visible').first().tap(),
+    ]);
     assert.equal(await page.locator(script).count(), 0);
     assert.equal(requests.length, 1);
   }, { width: 390 });
