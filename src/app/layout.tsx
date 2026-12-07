@@ -4,6 +4,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { AccountRestrictionNotice } from "@/components/auth/AccountRestrictionNotice";
 import { Footer } from "@/components/layout/Footer";
+import { AdSenseProvider } from "@/components/ads/AdSenseProvider";
+import { ADSENSE_PUBLISHER_ID, readAdSenseConfig } from "@/lib/ads/config";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -16,6 +18,7 @@ export const metadata: Metadata = {
   title: { default: "Chatnet — Chat en ligne et communauté francophone", template: "%s | Chatnet" },
   description: site.description,
   applicationName: "Chatnet",
+  other: { "google-adsense-account": ADSENSE_PUBLISHER_ID },
   alternates: { canonical: site.url },
   openGraph: { type: "website", locale: "fr_FR", siteName: "Chatnet", url: site.url, title: "Chatnet — Chat en ligne et communauté francophone", description: site.description, images: [{ url: "/social/chatnet-og-1200x630.jpg", width: 1200, height: 630, alt: "Logo Chatnet" }] },
   twitter: { card: "summary_large_image", title: "Chatnet — Chat en ligne et communauté francophone", description: site.description, images: ["/social/chatnet-og-1200x630.jpg"] },
@@ -30,5 +33,20 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#071d37" }] };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="fr" className={geist.variable} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('chatnet-theme');document.documentElement.dataset.theme=t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}" }} /></head><body><a className="skip-link" href="#main-content">Aller au contenu</a><AuthProvider><Navbar /><main id="main-content"><AccountRestrictionNotice />{children}</main><Footer /></AuthProvider></body></html>;
+  const ads = readAdSenseConfig(process.env);
+  const content = <>
+    <Navbar />
+    <main id="main-content"><AccountRestrictionNotice />{children}</main>
+    <Footer />
+  </>;
+
+  return (
+    <html lang="fr" className={geist.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('chatnet-theme');document.documentElement.dataset.theme=t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}" }} /></head>
+      <body>
+        <a className="skip-link" href="#main-content">Aller au contenu</a>
+        <AuthProvider>{ads.enabled ? <AdSenseProvider config={ads}>{content}</AdSenseProvider> : content}</AuthProvider>
+      </body>
+    </html>
+  );
 }
