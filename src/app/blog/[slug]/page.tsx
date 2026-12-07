@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdSenseScript } from "@/components/ads/AdSenseScript";
 import { configuredCmpId } from "@/lib/ads/config";
-import { isSubstantialArticle } from "@/lib/ads/editorial";
 import { ArticleBody } from "@/components/blog/ArticleBody";
 import { ArticleCard, formatArticleDate } from "@/components/blog/ArticleCard";
 import { Icon } from "@/components/ui/Icons";
@@ -37,8 +36,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   if (!article) notFound();
   const url = `${site.url}/blog/${article.slug}`;
   const listing = await blogPage(1, "", 5);
-  const cmpId = Object.keys(await searchParams).length === 0 && isSubstantialArticle(article.blocks)
-    ? configuredCmpId(process.env) : null;
+  const cmpId = Object.keys(await searchParams).length === 0 ? configuredCmpId(process.env) : null;
   const related = listing.articles.filter((item) => item.slug !== slug).slice(0, 3);
   const jsonLd = { "@context": "https://schema.org", "@graph": [
     { "@type": "BlogPosting", "@id": `${url}#article`, headline: article.title,

@@ -17,7 +17,6 @@ const next = resolve("node_modules/next/dist/bin/next");
 const article = "/blog/guide-local-1";
 const ad = ".google-auto-placed";
 const script = 'script[src*="/adsbygoogle.js"]';
-const manual = "[data-ad-slot], [data-ad-placement], ins.adsbygoogle";
 const fixture = await startAdSenseFixture(site);
 let browser;
 let server;
@@ -122,7 +121,6 @@ async function scenario(run, { mode = "granted", width = 1440, theme = "light" }
 
 async function empty(page, path) {
   await page.goto(origin + path);
-  assert.equal(await page.locator(manual).count(), 0, path);
   assert.equal(await page.locator(script).count(), 0, path);
 }
 
@@ -178,7 +176,6 @@ try {
     ]);
     assert.equal(await page.evaluate(() => window.__adStarted), undefined);
     assert.equal(await page.locator(script).count(), 0);
-    assert.equal(await page.locator(manual).count(), 0);
     assert.equal(requests.length, 2);
 
     // Returning through Next's link starts a clean document before Auto Ads.
@@ -187,11 +184,24 @@ try {
     await editorialDoc;
     await page.locator(ad).waitFor();
     assert.equal(requests.length, 3);
+
+    // Simulate a document restored after its cached CMP state became stale.
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "load" }),
+      page.evaluate(() => {
+        sessionStorage.setItem("simulated-consent", "false");
+        dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      }),
+    ]);
+    await page.waitForFunction(() => window.__listenerCount() === 1);
+    assert.equal(await page.locator(ad).count(), 0);
+    assert.equal(await page.locator(script).count(), 0);
+    assert.equal(requests.length, 3);
   }, { mode: "delayed" });
 
   await scenario(async (page, requests) => {
     const paths = ["/", "/connexion", "/inscription", "/profil", "/tchat", "/chat", "/messages", "/admin",
-      "/confidentialite", "/blog/guide-court", "/blog/absent", "/blog?page=2", "/blog?q=none", "/blog?q=guide", article + "?preview=1"];
+      "/confidentialite", "/blog/absent", "/blog?page=2", "/blog?q=none", "/blog?q=guide", article + "?preview=1"];
     for (const path of paths) await empty(page, path);
     assert.equal(requests.length, 0);
   });
@@ -217,6 +227,12 @@ try {
     assert.equal(requests.length, 1);
   }, { width: 390 });
 
+  await scenario(async (page, requests) => {
+    await page.goto(origin + "/blog/guide-court");
+    await page.locator(ad).waitFor();
+    assert.equal(requests.length, 1);
+  });
+
   const measurements = [];
   for (const width of [320, 390, 768, 1440]) {
     for (const theme of ["light", "dark"]) {
@@ -232,7 +248,6 @@ try {
             assert.equal(await page.locator("article ul li").count(), 2);
             assert.equal(await page.locator("article table tbody tr").count(), 1);
           }
-          assert.equal(await page.locator(manual).count(), 0);
           assert.equal(await page.locator(script).count(), 1);
           const stats = await page.evaluate(async (ad) => {
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));

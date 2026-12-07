@@ -6,9 +6,9 @@ Le compte éditeur est `ca-pub-1468602529103450`. Le fichier public `/ads.txt` e
 
 Google choisit les emplacements et les formats Auto Ads configurés pour le domaine. Le code n’insère aucun bloc manuel et ne demande aucun identifiant d’unité publicitaire.
 
-Le chargeur est limité à l’index canonique du blog avec au moins six articles et aux articles publiés d’au moins 600 mots. Les URL avec paramètres, les pages indisponibles, l’accueil, le WebChat, les messages privés, l’administration et les parcours de compte restent exclus. Le chargeur attend la vérification de session et reste inactif pour les membres connectés ou en présence d’une restriction de compte.
+Le chargeur est limité à l’index canonique du blog lorsqu’il contient des articles et aux pages canoniques des articles publiés. Les URL avec paramètres, les pages indisponibles, l’accueil, le WebChat, les messages privés, l’administration et les parcours de compte restent exclus. Le chargeur attend la vérification de session et reste inactif pour les membres connectés ou en présence d’une restriction de compte.
 
-Après consentement, le script natif s’insère une seule fois, après l’hydratation React, la fin du chargement du document et un moment d’inactivité. Des documents séparés isolent la navigation vers et depuis une page publicitaire. En cas de retrait confirmé, le document est rechargé pour arrêter le code tiers et enlever les annonces déjà injectées. [Discut #56](https://github.com/rezolixx/discut-frontend/pull/56)
+Après consentement, le script natif s’insère une seule fois, après l’hydratation React, la fin du chargement du document et un moment d’inactivité. Des documents séparés isolent la navigation vers et depuis une page publicitaire. Un retrait confirmé recharge la page et retire les annonces injectées. Le retour à une page publicitaire depuis le cache de navigation recharge aussi le document pour relire le consentement en vigueur. [Discut #56](https://github.com/rezolixx/discut-frontend/pull/56)
 
 ## Configuration et vérifications avant activation
 

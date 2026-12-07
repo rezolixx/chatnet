@@ -40,7 +40,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   if (!Number.isSafeInteger(page) || page > 10000) notFound();
   const { articles, total, lastPage, valid, available } = await blogPage(page, query);
   if (!valid) notFound();
-  const cmpId = available && Object.keys(params).length === 0 && articles.length >= 6 ? configuredCmpId(process.env) : null;
+  const cmpId = available && Object.keys(params).length === 0 && articles.length > 0 ? configuredCmpId(process.env) : null;
 
   return <>
     {cmpId !== null && <AdSenseScript cmpId={cmpId} pathname="/blog" />}

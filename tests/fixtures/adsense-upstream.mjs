@@ -13,7 +13,7 @@ export async function startAdSenseFixture(site) {
     title: `Guide local ${index + 1}`, excerpt: "Article simulé uniquement pour la validation locale AdSense.",
     published_at: null, updated_at: "2026-01-01T00:00:00Z", image: null, blocks,
   }));
-  articles.push({ ...articles[0], slug: "guide-court", title: "Guide court", blocks: [{ type: "heading", level: 2, text: "Section courte" }, { type: "paragraph", text: "Cet article court ne reçoit aucune publicité." }] });
+  articles.push({ ...articles[0], slug: "guide-court", title: "Guide court", blocks: [{ type: "heading", level: 2, text: "Section courte" }, { type: "paragraph", text: "Ce guide présente les règles de discussion. Respectez les autres membres, choisissez le salon adapté à votre sujet et consultez la charte de modération avant de publier." }] });
   const server = http.createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
     response.setHeader("Cache-Control", "no-store");

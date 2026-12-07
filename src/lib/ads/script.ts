@@ -55,6 +55,10 @@ export function insertAdSenseScript(): boolean {
   script.crossOrigin = "anonymous";
   script.dataset.adsenseDocument = documentPath();
   document.addEventListener("click", navigateInNewDocument, true);
+  // Back/forward cache can restore the tag after consent changed elsewhere.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
   document.head.appendChild(script);
   return true;
 }

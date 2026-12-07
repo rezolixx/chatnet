@@ -75,14 +75,6 @@ test("missing CMP polling is bounded and cancellable; errors stay denied", () =>
   assert.deepEqual(states, [false]);
 });
 
-test("short articles stay excluded without requiring a manual section boundary", () => {
-  const { isSubstantialArticle } = module("editorial");
-  const paragraph = { type: "paragraph", text: "lecture ".repeat(300).trim() };
-  assert.equal(isSubstantialArticle([paragraph]), false);
-  assert.equal(isSubstantialArticle([paragraph, paragraph]), true);
-  assert.equal(isSubstantialArticle([{ type: "heading", text: "lecture ".repeat(601) }]), false);
-});
-
 test("ads.txt authorizes the supplied publisher exactly once", () => {
   const file = readFileSync(new URL("../public/ads.txt", import.meta.url), "utf8");
   assert.equal(file.trim(), "google.com, pub-1468602529103450, DIRECT, f08c47fec0942fa0");
@@ -120,11 +112,22 @@ test("only one plain async publisher tag is inserted per document", () => {
     head: { appendChild: (tag) => tags.push(tag) },
     addEventListener: () => {},
   };
-  const { adSenseDocument, insertAdSenseScript } = module("script", { document, location: { pathname: "/blog", search: "" } });
+  let onPageShow, reloads = 0;
+  const window = { addEventListener: (name, callback) => {
+    assert.equal(name, "pageshow");
+    assert.equal(onPageShow, undefined);
+    onPageShow = callback;
+  } };
+  const location = { pathname: "/blog", search: "", reload: () => { reloads++; } };
+  const { adSenseDocument, insertAdSenseScript } = module("script", { document, window, location });
   assert.equal(insertAdSenseScript(), true);
   assert.equal(insertAdSenseScript(), false);
   assert.equal(tags.length, 1);
   assert.equal(adSenseDocument(), "/blog");
+  onPageShow({ persisted: false });
+  assert.equal(reloads, 0);
+  onPageShow({ persisted: true });
+  assert.equal(reloads, 1);
   assert.equal(tags[0].async, true);
   assert.equal(tags[0].crossOrigin, "anonymous");
   assert.equal(tags[0].src, "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1468602529103450");
