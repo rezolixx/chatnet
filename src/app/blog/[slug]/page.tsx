@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AdSenseScript } from "@/components/ads/AdSenseScript";
+import { configuredCmpId } from "@/lib/ads/config";
 import { ArticleBody } from "@/components/blog/ArticleBody";
 import { ArticleCard, formatArticleDate } from "@/components/blog/ArticleCard";
 import { Icon } from "@/components/ui/Icons";
@@ -9,7 +11,7 @@ import { blogArticle, blogPage } from "@/lib/blog/api.server";
 import { articleReadingMinutes } from "@/lib/blog/parse";
 import { site } from "@/lib/site";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -28,12 +30,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ArticlePage({ params }: Props) {
+export default async function ArticlePage({ params, searchParams }: Props) {
   const { slug } = await params;
   const article = await blogArticle(slug);
   if (!article) notFound();
   const url = `${site.url}/blog/${article.slug}`;
   const listing = await blogPage(1, "", 5);
+  const cmpId = Object.keys(await searchParams).length === 0 ? configuredCmpId(process.env) : null;
   const related = listing.articles.filter((item) => item.slug !== slug).slice(0, 3);
   const jsonLd = { "@context": "https://schema.org", "@graph": [
     { "@type": "BlogPosting", "@id": `${url}#article`, headline: article.title,
@@ -50,6 +53,7 @@ export default async function ArticlePage({ params }: Props) {
   ] };
 
   return <>
+    {cmpId !== null && <AdSenseScript cmpId={cmpId} pathname={`/blog/${article.slug}`} />}
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
     <div className="container"><nav className="chatnet-blog-breadcrumb" aria-label="Fil d’Ariane"><Link href="/">Accueil</Link><Icon name="chevron" size={16} /><Link href="/blog">Blog</Link><Icon name="chevron" size={16} /><span aria-current="page">{article.title}</span></nav></div>
     <article className="chatnet-blog-article">

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { AdSenseScript } from "@/components/ads/AdSenseScript";
+import { configuredCmpId } from "@/lib/ads/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleCard } from "@/components/blog/ArticleCard";
@@ -38,8 +40,10 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   if (!Number.isSafeInteger(page) || page > 10000) notFound();
   const { articles, total, lastPage, valid, available } = await blogPage(page, query);
   if (!valid) notFound();
+  const cmpId = available && Object.keys(params).length === 0 && articles.length > 0 ? configuredCmpId(process.env) : null;
 
   return <>
+    {cmpId !== null && <AdSenseScript cmpId={cmpId} pathname="/blog" />}
     <header className="chatnet-blog-hero">
       <div className="container chatnet-blog-hero-grid">
         <div className="chatnet-blog-hero-content">
