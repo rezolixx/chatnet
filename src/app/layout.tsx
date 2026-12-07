@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import localFont from "next/font/local";
 import { Navbar } from "@/components/layout/Navbar";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { AccountRestrictionNotice } from "@/components/auth/AccountRestrictionNotice";
 import { Footer } from "@/components/layout/Footer";
-import { AdSenseProvider } from "@/components/ads/AdSenseProvider";
-import { ADSENSE_PUBLISHER_ID, readAdSenseConfig } from "@/lib/ads/config";
+import { AdSenseDocumentGuard } from "@/components/ads/AdSenseScript";
+import { ADSENSE_PUBLISHER_ID, configuredCmpId } from "@/lib/ads/config";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -33,19 +34,17 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#071d37" }] };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const ads = readAdSenseConfig(process.env);
-  const content = <>
-    <Navbar />
-    <main id="main-content"><AccountRestrictionNotice />{children}</main>
-    <Footer />
-  </>;
-
   return (
     <html lang="fr" className={geist.variable} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('chatnet-theme');document.documentElement.dataset.theme=t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}" }} /></head>
       <body>
         <a className="skip-link" href="#main-content">Aller au contenu</a>
-        <AuthProvider>{ads.enabled ? <AdSenseProvider config={ads}>{content}</AdSenseProvider> : content}</AuthProvider>
+        <AuthProvider>
+          {configuredCmpId(process.env) !== null && <Suspense fallback={null}><AdSenseDocumentGuard /></Suspense>}
+          <Navbar />
+          <main id="main-content"><AccountRestrictionNotice />{children}</main>
+          <Footer />
+        </AuthProvider>
       </body>
     </html>
   );

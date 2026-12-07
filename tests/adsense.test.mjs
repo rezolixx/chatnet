@@ -11,32 +11,19 @@ function module(name, globals = {}) {
   vm.runInNewContext(`(function(exports, require) { ${code}\n })`, globals)(exports, () => module("config"));
   return exports;
 }
-const { readAdSenseConfig, placementMatchesPath } = module("config");
-// Synthetic IDs used exclusively with mocks, never copied into operator config.
-const enabled = { CHATNET_ADSENSE_ENABLED: "true", ADSENSE_CMP_ID: "300", ADSENSE_SLOT_BLOG_LIST: "2222222222", ADSENSE_SLOT_ARTICLE: "3333333333" };
+const { configuredCmpId, ADSENSE_PUBLISHER_ID } = module("config");
+const enabled = { CHATNET_ADSENSE_ENABLED: "true", ADSENSE_CMP_ID: "300" };
 const consent = { cmpId: 300, cmpStatus: "loaded", eventStatus: "tcloaded", gdprApplies: true, tcString: "mock-only", listenerId: 7, vendor: { consents: { 755: true } }, purpose: { consents: { 1: true, 3: true, 4: true } } };
 
-test("ads default off; CMP and distinct numeric slots are required", () => {
-  assert.equal(readAdSenseConfig({}).enabled, false);
-  assert.equal(readAdSenseConfig({ ...enabled, CHATNET_ADSENSE_ENABLED: "TRUE" }).enabled, false);
-  for (const value of [undefined, "", "-1", "300x", "0"]) assert.equal(readAdSenseConfig({ ...enabled, ADSENSE_CMP_ID: value }).enabled, false);
-  const config = readAdSenseConfig(enabled);
-  assert.equal(config.enabled, true);
-  assert.equal(config.publisherId, "ca-pub-1468602529103450");
-  for (const value of ["", "fake", "0000000000", "123", " 1111111111"]) assert.equal(readAdSenseConfig({ ...enabled, ADSENSE_SLOT_BLOG_LIST: value }).slots["blog-list"], null);
-  const duplicate = readAdSenseConfig({ ...enabled, ADSENSE_SLOT_ARTICLE: enabled.ADSENSE_SLOT_BLOG_LIST });
-  assert.equal(duplicate.slots["blog-list"], null);
-  assert.equal(duplicate.slots.article, null);
-  assert.equal(duplicate.enabled, false);
-});
-
-test("placements reject every sensitive route and misplaced public unit", () => {
-  assert.equal(placementMatchesPath("blog-list", "/blog"), true);
-  assert.equal(placementMatchesPath("article", "/blog/guide-du-tchat"), true);
-  for (const path of ["/", "/tchat", "/chat", "/admin", "/messages", "/connexion", "/inscription", "/profil", "/parametres", "/assistance", "/membres/member", "/blog/../profil", "/blog/a/b"]) {
-    for (const placement of ["blog-list", "article"]) assert.equal(placementMatchesPath(placement, path), false);
+test("Auto Ads require this site's opt-in and a valid CMP ID", () => {
+  assert.equal(configuredCmpId({}), null);
+  assert.equal(configuredCmpId({ ADSENSE_ENABLED: "true", ADSENSE_CMP_ID: "300" }), null);
+  assert.equal(configuredCmpId({ ...enabled, CHATNET_ADSENSE_ENABLED: "TRUE" }), null);
+  for (const value of [undefined, "", "-1", "300x", "0"]) {
+    assert.equal(configuredCmpId({ ...enabled, ADSENSE_CMP_ID: value }), null);
   }
-  assert.equal(placementMatchesPath("article", "/"), false);
+  assert.equal(configuredCmpId(enabled), 300);
+  assert.equal(ADSENSE_PUBLISHER_ID, "ca-pub-1468602529103450");
 });
 
 test("consent rejects missing, stale, loading, refused and unknown-region signals", () => {
@@ -57,12 +44,13 @@ test("TCF subscription tracks revocation and cleans up immediate and late listen
     if (command === "addEventListener") { callback = handler; handler(consent, true); }
     else removed.push(id);
   };
-  const dispose = subscribeToAdvertisingConsent(() => api, 300, (value) => states.push(value));
+  const dispose = subscribeToAdvertisingConsent(() => api, 300, (value, decided) => states.push([value, decided]));
+  callback({ ...consent, eventStatus: "cmpuishown" }, true);
   callback({ ...consent, purpose: { consents: {} } }, true);
   callback({ cmpStatus: "error" }, false);
   dispose();
   callback({ ...consent, listenerId: 8 }, true);
-  assert.deepEqual(states, [true, false, false]);
+  assert.deepEqual(states, [[true, true], [false, false], [false, true], [false, false]]);
   assert.deepEqual(removed, [7, 8]);
   let late;
   const cleanup = subscribeToAdvertisingConsent(() => (command, version, handler, id) => {
@@ -87,34 +75,12 @@ test("missing CMP polling is bounded and cancellable; errors stay denied", () =>
   assert.deepEqual(states, [false]);
 });
 
-test("each connected, measurable ad initializes once, even after a partial failure", () => {
-  const { initializeAd } = module("runtime");
-  let pushes = 0, width = 0;
-  const element = { isConnected: true, hasAttribute: () => false, getBoundingClientRect: () => ({ width }) };
-  const queue = { push: () => pushes++ };
-  assert.equal(initializeAd(element, queue), false);
-  width = 320; assert.equal(initializeAd(element, undefined), false);
-  assert.equal(initializeAd(element, queue), true);
-  assert.equal(initializeAd(element, queue), true); assert.equal(pushes, 1);
-  const detached = { ...element, isConnected: false };
-  assert.equal(initializeAd(detached, queue), false);
-  const alreadyUsed = { ...element, hasAttribute: () => true };
-  initializeAd(alreadyUsed, queue); assert.equal(pushes, 1);
-  const failed = { ...element };
-  initializeAd(failed, { push: () => { pushes++; throw Error("Blocked"); } });
-  initializeAd(failed, queue); assert.equal(pushes, 2);
-  initializeAd({ ...element }, queue); assert.equal(pushes, 3);
-});
-
-test("article insertion preserves complete blocks and requires a substantial H2 boundary", () => {
-  const { articleAdIndex } = module("article-placement");
-  const paragraph = { type: "paragraph", text: "lecture ".repeat(350).trim() };
-  const blocks = [{ type: "heading", level: 2, text: "Première section" }, paragraph, { type: "heading", level: 2, text: "Deuxième section" }, paragraph];
-  assert.equal(articleAdIndex(blocks), 2);
-  assert.equal(articleAdIndex([paragraph, paragraph]), null);
-  assert.equal(articleAdIndex([{ ...blocks[0], level: 3 }, paragraph, blocks[2], paragraph]), null);
-  assert.equal(articleAdIndex([blocks[0], { ...paragraph, text: "Court" }, blocks[2], paragraph]), null);
-
+test("short articles stay excluded without requiring a manual section boundary", () => {
+  const { isSubstantialArticle } = module("editorial");
+  const paragraph = { type: "paragraph", text: "lecture ".repeat(300).trim() };
+  assert.equal(isSubstantialArticle([paragraph]), false);
+  assert.equal(isSubstantialArticle([paragraph, paragraph]), true);
+  assert.equal(isSubstantialArticle([{ type: "heading", text: "lecture ".repeat(601) }]), false);
 });
 
 test("ads.txt authorizes the supplied publisher exactly once", () => {
@@ -146,32 +112,20 @@ test("script waits for the completed document and a cancellable idle callback", 
   assert.equal(runs, 1);
 });
 
-test("only one plain async publisher tag is inserted and reused", () => {
+test("only one plain async publisher tag is inserted per document", () => {
   const tags = [];
-  const listeners = new Set();
-  const tag = {
-    dataset: {},
-    hasAttribute: (name) => name === "data-adsense-document" && Boolean(tag.dataset.adsenseDocument),
-    addEventListener: (_type, callback) => listeners.add(callback),
-    removeEventListener: (_type, callback) => listeners.delete(callback),
-  };
   const document = {
-    querySelector: () => tags[0], createElement: () => tag,
-    head: { appendChild: (created) => tags.push(created) },
+    querySelector: () => tags[0],
+    createElement: () => ({ dataset: {} }),
+    head: { appendChild: (tag) => tags.push(tag) },
     addEventListener: () => {},
   };
-  const { observeAdSenseScript } = module("script", { document, location: { pathname: "/blog", search: "" } });
-  let ready = 0;
-  const unsub = observeAdSenseScript(() => { ready++; });
-  unsub();
-  observeAdSenseScript(() => { ready++; });
+  const { adSenseDocument, insertAdSenseScript } = module("script", { document, location: { pathname: "/blog", search: "" } });
+  assert.equal(insertAdSenseScript(), true);
+  assert.equal(insertAdSenseScript(), false);
   assert.equal(tags.length, 1);
-  assert.equal(tag.async, true);
-  assert.equal(tag.crossOrigin, "anonymous");
-  assert.equal(tag.src, "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1468602529103450");
-  for (const invoke of listeners) invoke();
-  assert.equal(ready, 1);
-  observeAdSenseScript(() => { ready++; });
-  assert.equal(ready, 2);
-  assert.equal(tags.length, 1);
+  assert.equal(adSenseDocument(), "/blog");
+  assert.equal(tags[0].async, true);
+  assert.equal(tags[0].crossOrigin, "anonymous");
+  assert.equal(tags[0].src, "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1468602529103450");
 });

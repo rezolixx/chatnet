@@ -31,9 +31,8 @@ export function documentPath(): string {
   return location.pathname + location.search;
 }
 
-export function reloadIfAdDocumentChanged(): void {
-  const original = document.querySelector<HTMLScriptElement>("script[data-adsense-document]")?.dataset.adsenseDocument;
-  if (original && original !== documentPath()) location.reload();
+export function adSenseDocument(): string | undefined {
+  return document.querySelector<HTMLScriptElement>("script[data-adsense-document]")?.dataset.adsenseDocument;
 }
 
 // A loaded third-party script survives a Next client navigation. Leave this
@@ -48,26 +47,14 @@ function navigateInNewDocument(event: MouseEvent): void {
   location.assign(target.href);
 }
 
-export function observeAdSenseScript(onReady: () => void): () => void {
-  const existing = document.querySelector<HTMLScriptElement>(`script[src^="${AD_SCRIPT}"]`);
-  // Another loader (including a tag with a different client) must never be duplicated.
-  if (existing && (existing.src !== source || !existing.hasAttribute("data-adsense-document"))) return () => {};
-  const script = existing ?? document.createElement("script");
-  if (script.dataset.adsenseState === "loaded") {
-    onReady();
-    return () => {};
-  }
-
-  script.addEventListener("load", onReady);
-  if (!existing) {
-    const rememberLoad = () => { script.dataset.adsenseState = "loaded"; };
-    script.addEventListener("load", rememberLoad, { once: true });
-    script.async = true;
-    script.src = source;
-    script.crossOrigin = "anonymous";
-    script.dataset.adsenseDocument = documentPath();
-    document.addEventListener("click", navigateInNewDocument, true);
-    document.head.appendChild(script);
-  }
-  return () => script.removeEventListener("load", onReady);
+export function insertAdSenseScript(): boolean {
+  if (document.querySelector(`script[src^="${AD_SCRIPT}"]`)) return false;
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = source;
+  script.crossOrigin = "anonymous";
+  script.dataset.adsenseDocument = documentPath();
+  document.addEventListener("click", navigateInNewDocument, true);
+  document.head.appendChild(script);
+  return true;
 }

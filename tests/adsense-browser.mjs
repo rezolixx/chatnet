@@ -15,9 +15,9 @@ const origin = "http://127.0.0.1:" + (process.env.ADSENSE_TEST_PORT || 3188);
 const flag = isChatnet ? "CHATNET_ADSENSE_ENABLED" : "ADSENSE_ENABLED";
 const next = resolve("node_modules/next/dist/bin/next");
 const article = "/blog/guide-local-1";
-const ad = 'ins[data-adsbygoogle-status="done"]';
+const ad = ".google-auto-placed";
 const script = 'script[src*="/adsbygoogle.js"]';
-const slot = "[data-ad-placement]";
+const manual = "[data-ad-slot], [data-ad-placement], ins.adsbygoogle";
 const fixture = await startAdSenseFixture(site);
 let browser;
 let server;
@@ -34,7 +34,6 @@ async function serve(enabled) {
     ...process.env, NEXT_TELEMETRY_DISABLED: "1", API_BASE_URL: fixture.origin,
     BLOG_MULTISITE_API_ENABLED: "true", BLOG_API_BASE_URL: fixture.origin,
     [flag]: String(enabled), ADSENSE_CMP_ID: "300",
-    ADSENSE_SLOT_BLOG_LIST: "2222222222", ADSENSE_SLOT_ARTICLE: "3333333333",
   };
   const build = spawn(process.execPath, [next, "build"], { env, stdio: "inherit" });
   const [status] = await once(build, "exit");
@@ -63,17 +62,11 @@ async function scenario(run, { mode = "granted", width = 1440, theme = "light" }
     if (mode === "blocked") return route.abort("blockedbyclient");
     return route.fulfill({ contentType: "application/javascript", body: `
       window.__adStarted = { readyState: document.readyState, loadEnded: performance.getEntriesByType('navigation')[0].loadEventEnd };
-      const probe = document.createElement('div');
-      probe.style.display = 'none';
-      document.querySelector('main').appendChild(probe);
-      window.__pushes = 0;
-      window.adsbygoogle = { push() {
-        window.__pushes++;
-        const element = document.querySelector('ins.adsbygoogle:not([data-adsbygoogle-status])');
-        if (!element) throw Error('Duplicate ad initialization');
-        element.dataset.adsbygoogleStatus = 'done';
-        element.textContent = 'Emplacement simulé';
-      }};
+      const placement = document.createElement('aside');
+      placement.className = 'google-auto-placed';
+      placement.style.cssText = 'width:100%;height:90px';
+      placement.textContent = 'Annonce automatique simulée';
+      document.querySelector('main').appendChild(placement);
     ` });
   });
   await context.addInitScript(({ mode, theme, site }) => {
@@ -90,17 +83,22 @@ async function scenario(run, { mode = "granted", width = 1440, theme = "light" }
     if (mode === "missing") return;
     const listeners = new Map();
     let id = 0;
-    const data = (allowed, listenerId) => ({
+    const data = (allowed, listenerId, eventStatus = "useractioncomplete") => ({
       listenerId, cmpId: mode === "wrong-cmp" ? 301 : 300, cmpStatus: "loaded",
-      eventStatus: "useractioncomplete", gdprApplies: true, tcString: "simulated-tc-string",
+      eventStatus, gdprApplies: true, tcString: "simulated-tc-string",
       vendor: { consents: { 755: allowed } }, purpose: { consents: { 1: allowed, 3: allowed, 4: allowed } },
     });
-    window.__setConsent = (allowed) => listeners.forEach((callback, key) => callback(data(allowed, key), true));
+    const allowed = () => (sessionStorage.getItem("simulated-consent") ?? String(!["denied", "delayed"].includes(mode))) === "true";
+    window.__setConsent = (value) => {
+      sessionStorage.setItem("simulated-consent", String(value));
+      listeners.forEach((callback, key) => callback(data(value, key), true));
+    };
+    window.__openCmp = () => listeners.forEach((callback, key) => callback(data(allowed(), key, "cmpuishown"), true));
     window.__listenerCount = () => listeners.size;
     window.__tcfapi = (command, _version, callback, parameter) => {
       if (command === "addEventListener") {
         listeners.set(++id, callback);
-        callback(data(!["denied", "delayed"].includes(mode), id), true);
+        callback(data(allowed(), id), true);
       } else if (command === "removeEventListener") {
         listeners.delete(parameter);
         callback({}, true);
@@ -122,7 +120,7 @@ async function scenario(run, { mode = "granted", width = 1440, theme = "light" }
 
 async function empty(page, path) {
   await page.goto(origin + path);
-  assert.equal(await page.locator(slot).count(), 0, path);
+  assert.equal(await page.locator(manual).count(), 0, path);
   assert.equal(await page.locator(script).count(), 0, path);
 }
 
@@ -139,7 +137,7 @@ try {
       else await page.waitForTimeout(400);
       assert.equal(requests.length, mode === "blocked" ? 1 : 0, mode);
       assert.equal(await page.locator("ins.adsbygoogle").count(), 0);
-      assert.equal(await page.locator(slot).getAttribute("aria-hidden"), "true");
+      assert.equal(await page.locator(ad).count(), 0);
     }, { mode });
   }
 
@@ -151,22 +149,40 @@ try {
     assert.equal(requests.length, 0);
     await page.evaluate(() => window.__setConsent(true));
     await page.locator(ad).waitFor({ state: "attached" });
-    await page.evaluate(() => window.__setConsent(false));
-    await page.locator(ad).waitFor({ state: "detached" });
+    await page.evaluate(() => window.__openCmp());
+    assert.equal(await page.locator(ad).count(), 1);
     await page.evaluate(() => window.__setConsent(true));
-    await page.locator(ad).waitFor({ state: "attached" });
-    assert.equal(requests.length, 1);
     assert.equal(await page.locator(script).count(), 1);
-    assert.equal(await page.evaluate(() => window.__pushes), 2);
+    assert.equal(requests.length, 1);
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "load" }),
+      page.evaluate(() => window.__setConsent(false)),
+    ]);
+    await page.waitForFunction(() => window.__listenerCount() === 1);
+    assert.equal(await page.locator(ad).count(), 0);
+    assert.equal(await page.locator(script).count(), 0);
+    assert.equal(requests.length, 1);
+    await page.evaluate(() => window.__setConsent(true));
+    await page.locator(ad).waitFor();
+    assert.equal(await page.locator(script).count(), 1);
+    assert.equal(requests.length, 2);
 
     const privateDoc = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).pathname === "/connexion");
     await page.locator('a[href="/connexion"]:visible').first().click();
     await privateDoc;
     await page.waitForLoadState();
-    assert.equal(await page.evaluate(() => window.adsbygoogle), undefined);
+    assert.equal(await page.evaluate(() => window.__adStarted), undefined);
     assert.equal(await page.locator(script).count(), 0);
-    assert.equal(await page.locator(slot).count(), 0);
-    assert.equal(requests.length, 1);
+    assert.equal(await page.locator(manual).count(), 0);
+    assert.equal(requests.length, 2);
+
+    // Returning through Next's link starts a clean document before Auto Ads.
+    const editorialDoc = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).pathname === "/blog");
+    await page.locator('a[href="/blog"]:visible').first().click();
+    await editorialDoc;
+    await page.locator(ad).waitFor();
+    assert.equal(requests.length, 3);
   }, { mode: "delayed" });
 
   await scenario(async (page, requests) => {
@@ -184,6 +200,17 @@ try {
     assert.equal(await page.locator(script).count(), 0);
   }, { mode: "member" });
 
+  await scenario(async (page, requests) => {
+    await page.goto(origin + article);
+    await page.locator(ad).waitFor();
+    const destination = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).pathname === "/salons");
+    await page.locator('main a[href="/salons"]:visible').first().tap();
+    await destination;
+    await page.waitForLoadState();
+    assert.equal(await page.locator(script).count(), 0);
+    assert.equal(requests.length, 1);
+  }, { width: 390 });
+
   const measurements = [];
   for (const width of [320, 390, 768, 1440]) {
     for (const theme of ["light", "dark"]) {
@@ -195,24 +222,25 @@ try {
           assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://" + site + path);
           assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
           if (path === article) {
-            assert.equal(await page.locator(slot + " + h2").count(), 1);
+            assert.equal(await page.locator("article h2").first().textContent(), "Comprendre les discussions");
             assert.equal(await page.locator("article ul li").count(), 2);
             assert.equal(await page.locator("article table tbody tr").count(), 1);
           }
+          assert.equal(await page.locator(manual).count(), 0);
+          assert.equal(await page.locator(script).count(), 1);
           const stats = await page.evaluate(async (ad) => {
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
             const rect = document.querySelector(ad).getBoundingClientRect();
-            return { ...window.__metrics, ...window.__adStarted, pushes: window.__pushes,
+            return { ...window.__metrics, ...window.__adStarted,
               width: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth,
               left: rect.left, right: rect.right, height: rect.height };
           }, ad);
           assert.equal(stats.readyState, "complete");
           assert.ok(stats.loadEnded > 0);
-          assert.equal(stats.pushes, 1);
           assert.equal(requests.length, 1);
           assert.equal(stats.overflow, false, `${path} ${width}px ${theme} overflows`);
           assert.ok(stats.left >= 0 && stats.right <= stats.width);
-          assert.equal(stats.height, 250);
+          assert.equal(stats.height, 90);
           assert.ok(stats.cls < 0.1, `${path} ${width}px ${theme} CLS: ${stats.cls}`);
           measurements.push({ path, width, theme, cls: stats.cls, lcp: stats.lcp });
         }, { width, theme });

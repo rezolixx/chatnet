@@ -126,9 +126,3 @@
   .chatnet-blog-card, .chatnet-blog-card-media img { transition: none; }
   .chatnet-blog-card:hover, .chatnet-blog-card:hover .chatnet-blog-card-media img { transform: none; }
 }
-
-.adsense-unit { min-width: 0; margin-block: 2.5rem; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
-.adsense-unit[aria-hidden="true"] { visibility: hidden; }
-.adsense-label { display: block; margin-bottom: .75rem; color: var(--muted); font-size: .7rem; font-weight: 600; line-height: 1rem; text-align: center; }
-.adsense-space { min-width: 0; height: 250px; }
-.adsense-grid-placement { grid-column: 1 / -1; }

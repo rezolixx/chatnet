@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Fragment } from "react";
-import { AdSenseUnit } from "@/components/ads/AdSenseUnit";
+import { AdSenseScript } from "@/components/ads/AdSenseScript";
+import { configuredCmpId } from "@/lib/ads/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleCard } from "@/components/blog/ArticleCard";
@@ -40,9 +40,10 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   if (!Number.isSafeInteger(page) || page > 10000) notFound();
   const { articles, total, lastPage, valid, available } = await blogPage(page, query);
   if (!valid) notFound();
-  const showAd = available && Object.keys(params).length === 0 && articles.length >= 6;
+  const cmpId = available && Object.keys(params).length === 0 && articles.length >= 6 ? configuredCmpId(process.env) : null;
 
   return <>
+    {cmpId !== null && <AdSenseScript cmpId={cmpId} pathname="/blog" />}
     <header className="chatnet-blog-hero">
       <div className="container chatnet-blog-hero-grid">
         <div className="chatnet-blog-hero-content">
@@ -64,10 +65,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
       </div>
       {query && <p className="chatnet-blog-results">{total} résultat{total > 1 ? "s" : ""} pour « {query} » <Link href="/blog">Effacer la recherche</Link></p>}
 
-      {articles.length > 0 && <section aria-label="Articles récents" className="chatnet-blog-grid">{articles.map((article, index) => <Fragment key={article.slug}>
-        {showAd && index === 3 && <AdSenseUnit placement="blog-list" className="adsense-grid-placement" />}
-        <ArticleCard article={article} />
-      </Fragment>)}</section>}
+      {articles.length > 0 && <section aria-label="Articles récents" className="chatnet-blog-grid">{articles.map((article) => <ArticleCard key={article.slug} article={article} />)}</section>}
 
       {articles.length === 0 && <div className="chatnet-blog-empty"><div className="chatnet-blog-empty-icon"><Icon name={query ? "search" : "chat"} size={29} /></div><h2>{!available ? "Le blog est momentanément indisponible" : query ? "Aucun article trouvé" : "Les premiers articles arrivent bientôt"}</h2><p>{!available ? "Le service des articles ne répond pas pour le moment. Réessayez bientôt." : query ? "Essayez une autre recherche ou découvrez les salons de discussion." : "Notre équipe prépare des guides inédits. Les salons Chatnet vous attendent déjà !"}</p><Link href="/salons" className="button button-primary">Explorer les salons <Icon name="arrow" size={18} /></Link></div>}
 
